@@ -11,7 +11,7 @@
     "build": "tsc",
     "start": "node dist/src/server.js",
     "login": "node dist/src/login.js",
-    "test": "npm run build && node --test dist/test/"
+    "test": "npm run build && node --test \"dist/test/**/*.test.js\""
   },
   "engines": {
     "node": ">=20"
