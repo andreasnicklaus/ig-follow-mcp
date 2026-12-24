@@ -1,0 +1,29 @@
+{
+  "name": "ig-follow-mcp",
+  "version": "0.1.0",
+  "description": "Local MCP server: follow one Instagram account via browser automation, with hourly rate cap and audit log",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "ig-follow-mcp": "dist/src/server.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "login": "node dist/src/login.js",
+    "test": "npm run build && node --test dist/test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "playwright": "^1.66.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "license": "UNLICENSED"
+}
