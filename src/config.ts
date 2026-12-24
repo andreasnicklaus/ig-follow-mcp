@@ -9,6 +9,12 @@ export const config = {
   maxFollowsPerHour: Number(process.env.IG_MAX_FOLLOWS_PER_HOUR ?? 5),
   windowMs: 60 * 60 * 1000,
   loginWaitMs: Number(process.env.IG_LOGIN_WAIT_MS ?? 120_000),
+  /**
+   * Browser "channel": "chrome" uses the real Google Chrome installed on this
+   * machine (normal fingerprint, no patches). Set IG_BROWSER_CHANNEL="" to use
+   * Playwright's bundled Chromium instead.
+   */
+  browserChannel: process.env.IG_BROWSER_CHANNEL ?? "chrome",
 };
 
 if (!Number.isFinite(config.maxFollowsPerHour) || config.maxFollowsPerHour < 1) {

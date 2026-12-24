@@ -59,8 +59,8 @@ server.registerTool(
         if (!session.ok) {
           const message =
             session.reason === "timeout"
-              ? `Instagram login not completed within ${Math.round(config.loginWaitMs / 1000)}s. The browser window stays open: log in as the target account there, then call follow_user again.`
-              : "Instagram is showing a security checkpoint (challenge/checkpoint page). Complete it manually in the open browser window; this tool will not attempt to solve it.";
+              ? `Instagram login not completed within ${Math.round(config.loginWaitMs / 1000)}s, so the browser was closed without following. Run \`npm run login\` (waits up to 10 minutes, solves space for any captcha), then call follow_user again.`
+              : "Instagram is showing a security checkpoint (challenge/checkpoint page). Complete it manually via `npm run login`; this tool will not attempt to solve it.";
           appendAudit(config.auditFile, {
             ts: new Date().toISOString(),
             username,

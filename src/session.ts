@@ -5,10 +5,18 @@ export type Session = Awaited<ReturnType<typeof openSession>>;
 
 /** Open (or reuse) the persistent headed browser profile. The session cookie on disk IS the credential. */
 export async function openSession() {
-  const context = await chromium.launchPersistentContext(config.profileDir, {
-    headless: false,
-  });
-  return context;
+  const base = { headless: false } as const;
+  try {
+    // Real installed Chrome: a normal, trusted fingerprint without any patches.
+    return await chromium.launchPersistentContext(config.profileDir, {
+      ...base,
+      channel: config.browserChannel || undefined,
+    });
+  } catch (err) {
+    if (!config.browserChannel) throw err;
+    // Chrome not installed (or failed to launch): fall back to bundled Chromium.
+    return chromium.launchPersistentContext(config.profileDir, base);
+  }
 }
 
 export async function hasSession(context: Awaited<ReturnType<typeof openSession>>): Promise<boolean> {
@@ -23,13 +31,15 @@ export async function hasSession(context: Awaited<ReturnType<typeof openSession>
  */
 export async function ensureSession(
   context: Awaited<ReturnType<typeof openSession>>,
+  opts: { waitMs?: number } = {},
 ): Promise<{ ok: true } | { ok: false; reason: "timeout" | "checkpoint" }> {
+  const waitMs = opts.waitMs ?? config.loginWaitMs;
   if (await hasSession(context)) return { ok: true };
 
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto("https://www.instagram.com/accounts/login/");
 
-  const deadline = Date.now() + config.loginWaitMs;
+  const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
     if (await hasSession(context)) return { ok: true };
     const url = page.url();
