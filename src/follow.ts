@@ -34,6 +34,24 @@ export type FollowResult =
       code?: "no_follow_button" | "verification_failed";
     };
 
+/**
+ * Result of a read-only check (check_follow_state). `following` is null only
+ * when the page could not be read at all ("unknown") or does not exist.
+ */
+export type CheckResult =
+  | { state: "following"; following: true }
+  | { state: "not_following"; following: false }
+  | { state: "requested"; following: false }
+  | { state: "not_found"; following: null }
+  | {
+      state: "unknown";
+      following: null;
+      /** Why the relationship could not be read (never a click failure — checks do not click). */
+      reason: string;
+      /** Human-readable dump of the page's actual controls, when one was provided. */
+      diagnostics?: string;
+    };
+
 const PROFILE_URL = (username: string) =>
   `https://www.instagram.com/${username}/`;
 
@@ -119,6 +137,23 @@ export async function readFollowState(page: PageLike): Promise<FollowState> {
 }
 
 /**
+ * Re-read until the SPA has rendered a definite state (or attempts run out).
+ * Instagram renders the profile header/actions after the load event, so a
+ * single read can race the render and see an empty page.
+ */
+async function pollFollowState(
+  page: PageLike,
+  opts: { sleep: (ms: number) => Promise<void>; readAttempts: number },
+): Promise<FollowState> {
+  let state: FollowState = "unknown";
+  for (let i = 0; i < opts.readAttempts && state === "unknown"; i++) {
+    state = await readFollowState(page);
+    if (state === "unknown") await opts.sleep(400);
+  }
+  return state;
+}
+
+/**
  * Navigate to the profile, click Follow exactly once, and verify the state changed.
  * `sleep` and `attempts` are injectable so tests run without timers.
  */
@@ -146,11 +181,7 @@ export async function performFollow(
   await page.goto(PROFILE_URL(username));
 
   // Poll until the SPA has rendered a definite state (or we run out of tries).
-  let before: FollowState = "unknown";
-  for (let i = 0; i < readAttempts && before === "unknown"; i++) {
-    before = await readFollowState(page);
-    if (before === "unknown") await sleep(400);
-  }
+  const before = await pollFollowState(page, { sleep, readAttempts });
 
   if (before === "not_found") return { status: "not_found" };
   if (before === "already_following") return { status: "already_following" };
@@ -202,5 +233,55 @@ export async function performFollow(
     message:
       `Clicked Follow on @${username} but the button did not change to Following/Requested. ` +
       "Do not retry automatically; check the account state in the browser window first.",
+  };
+}
+
+/**
+ * Read-only counterpart of performFollow (check_follow_state): navigate to
+ * the profile, poll until it has rendered, and report the relationship.
+ *
+ * This function has no click path whatsoever — it never touches a locator's
+ * `click()`, so a check can never change state or consume follow quota.
+ * `sleep` and `readAttempts` are injectable so tests run without timers.
+ */
+export async function performCheck(
+  page: PageLike,
+  username: string,
+  opts: {
+    sleep?: (ms: number) => Promise<void>;
+    /** How often to re-read the profile while it renders (same default as performFollow). */
+    readAttempts?: number;
+    /** Returns a human-readable dump of the page's actual controls; used as diagnostics when the state is unknown. */
+    describePage?: () => Promise<string>;
+  } = {},
+): Promise<CheckResult> {
+  const sleep =
+    opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const readAttempts = opts.readAttempts ?? 25;
+
+  await page.goto(PROFILE_URL(username));
+  const state = await pollFollowState(page, { sleep, readAttempts });
+
+  if (state === "already_following") return { state: "following", following: true };
+  if (state === "can_follow") return { state: "not_following", following: false };
+  if (state === "already_requested") return { state: "requested", following: false };
+  if (state === "not_found") return { state: "not_found", following: null };
+
+  // state === "unknown": the page never rendered a recognizable control.
+  let diagnostics: string | undefined;
+  if (opts.describePage) {
+    try {
+      diagnostics = await opts.describePage();
+    } catch (err) {
+      diagnostics = `Page diagnostics failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  return {
+    state: "unknown",
+    following: null,
+    reason:
+      `Could not read the follow state of @${username}: the page never rendered a recognizable follow control. ` +
+      "Instagram's layout may have changed, or an interstitial (checkpoint/captcha) is being shown.",
+    ...(diagnostics !== undefined ? { diagnostics } : {}),
   };
 }

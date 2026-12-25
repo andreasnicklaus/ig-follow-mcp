@@ -68,6 +68,7 @@ row("audit log", auditExists ? `${config.auditFile} (${entries.length} entries)`
 
 console.log("\n  config:");
 row("  maxFollows", String(config.maxFollowsPerHour));
+row("  maxChecks", config.maxChecksPerHour === null ? "unlimited (IG_MAX_CHECKS_PER_HOUR unset)" : String(config.maxChecksPerHour));
 row("  loginWait", `${config.loginWaitMs} ms (MCP) / ${config.manualLoginWaitMs} ms (npm run login)`);
 row("  browser", config.browserChannel || "(bundled Chromium)");
 row("  attempts", `read=${config.readAttempts}, verify=${config.verifyAttempts}`);

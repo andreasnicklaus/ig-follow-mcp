@@ -17,6 +17,11 @@ export interface Config {
   profileDir: string;
   auditFile: string;
   maxFollowsPerHour: number;
+  /**
+   * Hourly cap on check_follow_state calls. null = unlimited (the default):
+   * checks are read-only, so they are only capped when explicitly configured.
+   */
+  maxChecksPerHour: number | null;
   /** Fixed one-hour rate-limit window. */
   windowMs: number;
   /** How long follow_user waits for interactive login (MCP tool path). */
@@ -34,14 +39,19 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
-function positiveInt(env: Env, name: string, fallback: number): number {
+/** Unset/empty = null (no limit at all); otherwise validated like a required positive int. */
+function optionalPositiveInt(env: Env, name: string): number | null {
   const raw = env[name];
-  if (raw === undefined || raw === "") return fallback;
+  if (raw === undefined || raw === "") return null;
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 1) {
     throw new Error(`${name} must be a positive integer, got "${raw}"`);
   }
   return value;
+}
+
+function positiveInt(env: Env, name: string, fallback: number): number {
+  return optionalPositiveInt(env, name) ?? fallback;
 }
 
 function parseLabelOverrides(raw: string | undefined): Record<string, string[]> {
@@ -89,6 +99,7 @@ export function parseConfig(env: Env): Config {
     profileDir: env.IG_PROFILE_DIR ?? path.join(root, ".secrets", "profile"),
     auditFile: env.IG_AUDIT_FILE ?? path.join(root, "logs", "follows.jsonl"),
     maxFollowsPerHour: positiveInt(env, "IG_MAX_FOLLOWS_PER_HOUR", 5),
+    maxChecksPerHour: optionalPositiveInt(env, "IG_MAX_CHECKS_PER_HOUR"),
     windowMs: 60 * 60 * 1000,
     loginWaitMs: positiveInt(env, "IG_LOGIN_WAIT_MS", 120_000),
     manualLoginWaitMs: positiveInt(env, "IG_MANUAL_LOGIN_WAIT_MS", 600_000),

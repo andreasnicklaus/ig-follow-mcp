@@ -48,6 +48,19 @@ test("rejects non-positive or non-integer rate cap", () => {
   assert.throws(() => parseConfig({ IG_MAX_FOLLOWS_PER_HOUR: "2.5" }), /IG_MAX_FOLLOWS_PER_HOUR/);
 });
 
+test("IG_MAX_CHECKS_PER_HOUR: unset or empty means unlimited, a value is validated", () => {
+  assert.equal(parseConfig({ IG_FOLLOW_ROOT: ROOT }).maxChecksPerHour, null);
+  assert.equal(parseConfig({ IG_FOLLOW_ROOT: ROOT, IG_MAX_CHECKS_PER_HOUR: "" }).maxChecksPerHour, null);
+  assert.equal(parseConfig({ IG_FOLLOW_ROOT: ROOT, IG_MAX_CHECKS_PER_HOUR: "10" }).maxChecksPerHour, 10);
+});
+
+test("rejects invalid check caps", () => {
+  assert.throws(() => parseConfig({ IG_MAX_CHECKS_PER_HOUR: "0" }), /IG_MAX_CHECKS_PER_HOUR/);
+  assert.throws(() => parseConfig({ IG_MAX_CHECKS_PER_HOUR: "-3" }), /IG_MAX_CHECKS_PER_HOUR/);
+  assert.throws(() => parseConfig({ IG_MAX_CHECKS_PER_HOUR: "many" }), /IG_MAX_CHECKS_PER_HOUR/);
+  assert.throws(() => parseConfig({ IG_MAX_CHECKS_PER_HOUR: "2.5" }), /IG_MAX_CHECKS_PER_HOUR/);
+});
+
 test("rejects invalid attempt counts", () => {
   assert.throws(() => parseConfig({ IG_READ_ATTEMPTS: "0" }), /IG_READ_ATTEMPTS/);
   assert.throws(() => parseConfig({ IG_VERIFY_ATTEMPTS: "abc" }), /IG_VERIFY_ATTEMPTS/);
