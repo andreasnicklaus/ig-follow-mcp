@@ -20,8 +20,13 @@ export async function openSession() {
 }
 
 export async function hasSession(context: Awaited<ReturnType<typeof openSession>>): Promise<boolean> {
-  const cookies = await context.cookies("https://www.instagram.com");
-  return cookies.some((c) => c.name === "sessionid" && c.value.length > 0);
+  try {
+    const cookies = await context.cookies("https://www.instagram.com");
+    return cookies.some((c) => c.name === "sessionid" && c.value.length > 0);
+  } catch {
+    // Browser/context was closed while we were polling.
+    return false;
+  }
 }
 
 /**
@@ -31,19 +36,33 @@ export async function hasSession(context: Awaited<ReturnType<typeof openSession>
  */
 export async function ensureSession(
   context: Awaited<ReturnType<typeof openSession>>,
-  opts: { waitMs?: number } = {},
-): Promise<{ ok: true } | { ok: false; reason: "timeout" | "checkpoint" }> {
+  opts: { waitMs?: number; bailOnCheckpoint?: boolean } = {},
+): Promise<{ ok: true } | { ok: false; reason: "timeout" | "checkpoint" | "closed" }> {
   const waitMs = opts.waitMs ?? config.loginWaitMs;
   if (await hasSession(context)) return { ok: true };
 
-  const page = context.pages()[0] ?? (await context.newPage());
-  await page.goto("https://www.instagram.com/accounts/login/");
+  let page;
+  try {
+    page = context.pages()[0] ?? (await context.newPage());
+    await page.goto("https://www.instagram.com/accounts/login/");
+  } catch {
+    return { ok: false, reason: "closed" };
+  }
 
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
     if (await hasSession(context)) return { ok: true };
-    const url = page.url();
-    if (url.includes("/challenge/") || url.includes("/checkpoint/")) {
+    let url: string;
+    try {
+      url = page.url();
+    } catch {
+      // Browser window was closed before a session existed.
+      return { ok: false, reason: "closed" };
+    }
+    if (
+      opts.bailOnCheckpoint &&
+      (url.includes("/challenge/") || url.includes("/checkpoint/"))
+    ) {
       return { ok: false, reason: "checkpoint" };
     }
     await new Promise((r) => setTimeout(r, 1000));

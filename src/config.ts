@@ -15,6 +15,11 @@ export const config = {
    * Playwright's bundled Chromium instead.
    */
   browserChannel: process.env.IG_BROWSER_CHANNEL ?? "chrome",
+  /**
+   * Optional per-label overrides so a wrong/changed Instagram label can be
+   * fixed without a rebuild, e.g. IG_LABELS_JSON='{"following":["Folge ich"]}'.
+   */
+  labelOverrides: JSON.parse(process.env.IG_LABELS_JSON ?? "{}") as Record<string, string[]>,
 };
 
 if (!Number.isFinite(config.maxFollowsPerHour) || config.maxFollowsPerHour < 1) {

@@ -12,6 +12,11 @@ try {
   const result = await ensureSession(context, { waitMs });
   if (result.ok) {
     console.log("Login successful. Session saved to the profile directory.");
+  } else if (result.reason === "closed") {
+    console.error(
+      "The browser window was closed before login completed. Run npm run login again when ready.",
+    );
+    process.exitCode = 1;
   } else if (result.reason === "checkpoint") {
     console.error(
       "Instagram is showing a security checkpoint. Complete it in the browser window, then run npm run login again.",

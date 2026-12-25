@@ -54,13 +54,18 @@ server.registerTool(
       }
 
       const context = await openSession();
+      // When the page can't be understood (no Follow button), leave the browser
+      // open so the user can inspect what Instagram actually shows.
+      let keepOpenForInspection = false;
       try {
-        const session = await ensureSession(context);
+        const session = await ensureSession(context, { bailOnCheckpoint: true });
         if (!session.ok) {
           const message =
             session.reason === "timeout"
-              ? `Instagram login not completed within ${Math.round(config.loginWaitMs / 1000)}s, so the browser was closed without following. Run \`npm run login\` (waits up to 10 minutes, solves space for any captcha), then call follow_user again.`
-              : "Instagram is showing a security checkpoint (challenge/checkpoint page). Complete it manually via `npm run login`; this tool will not attempt to solve it.";
+              ? `Instagram login not completed within ${Math.round(config.loginWaitMs / 1000)}s, so the browser was closed without following. Run \`npm run login\` (waits up to 10 minutes, time to solve any captcha), then call follow_user again.`
+              : session.reason === "closed"
+                ? "The login browser window was closed before a session existed, so nothing was followed. Run `npm run login`, then call follow_user again."
+                : "Instagram is showing a security checkpoint (challenge/checkpoint page). Complete it manually via `npm run login`; this tool will not attempt to solve it.";
           appendAudit(config.auditFile, {
             ts: new Date().toISOString(),
             username,
@@ -71,7 +76,37 @@ server.registerTool(
         }
 
         const page = context.pages()[0] ?? (await context.newPage());
-        const result = await performFollow(page, username);
+        // Dumps the page's real controls if the state machine can't read them.
+        const describePage = async (): Promise<string> => {
+          const parts: string[] = [`url=${page.url()}`];
+          for (const sel of ["button", '[role="button"]', "a"]) {
+            const loc = page.locator(sel);
+            const total = await loc.count();
+            parts.push(`${sel}: ${total}`);
+            const n = Math.min(total, 25);
+            for (let i = 0; i < n; i++) {
+              const el = loc.nth(i);
+              const text = (await el.textContent())?.replace(/\s+/g, " ").trim();
+              const aria = await el.getAttribute("aria-label");
+              if (text || aria) {
+                parts.push(`${sel}[${i}]="${text ?? ""}"${aria ? ` aria="${aria}"` : ""}`);
+              }
+            }
+          }
+          // Any element mentioning follow/folgen — reveals controls that are
+          // neither <button> nor <a> (e.g. a plain div with a click handler).
+          const followish = page.locator("text=/folgen|follow/i");
+          const m = Math.min(await followish.count(), 10);
+          for (let i = 0; i < m; i++) {
+            const el = followish.nth(i);
+            const tag = await el.evaluate((e) => e.tagName.toLowerCase());
+            const text = (await el.textContent())?.replace(/\s+/g, " ").trim();
+            parts.push(`${tag}~"${text}"`);
+          }
+          return parts.join(" | ") || "no elements found";
+        };
+        const result = await performFollow(page, username, { describePage });
+        keepOpenForInspection = result.status === "error" && result.code === "no_follow_button";
 
         appendAudit(config.auditFile, {
           ts: new Date().toISOString(),
@@ -86,7 +121,7 @@ server.registerTool(
           result.status === "error",
         );
       } finally {
-        await context.close();
+        if (!keepOpenForInspection) await context.close();
       }
     } catch (err) {
       // Unexpected failure (browser crash, disk error): report, never swallow.
