@@ -1,0 +1,33 @@
+name: Bug report
+description: Something behaves unexpectedly — include diagnostics so it can be reproduced
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Expected vs. actual behavior, including the exact tool result if any.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor-output
+    attributes:
+      label: npm run doctor output
+      description: Paste the full output of `npm run doctor`. It shows session status, rate limit, and effective config in one screen.
+    validations:
+      required: true
+  - type: textarea
+    id: page-diagnostics
+    attributes:
+      label: Page diagnostics
+      description: If the error contained a `Page diagnostics:` line (from a `no_follow_button` error), paste it here.
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, `node --version`, and any `IG_*` environment variables you changed from the defaults.
+    validations:
+      required: false
