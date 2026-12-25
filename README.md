@@ -96,6 +96,33 @@ Ask your agent to follow a username. The tool then:
    SPA), reads the relationship state, clicks Follow exactly once, verifies
 5. Appends the result to the audit log
 
+```mermaid
+flowchart TD
+    A["follow_user(username)"] --> B{"Rate limit OK?<br/>from audit log, before any browser action"}
+    B -->|"cap reached"| R1["rate_limited<br/>no browser opened"]
+    B -->|"quota left"| C["Open persistent browser profile"]
+    C --> D{"sessionid cookie present?"}
+    D -->|"no"| E["Show login page, wait up to 120 s"]
+    E -->|"not completed"| R2["login_required"]
+    D -->|"yes"| F["Navigate to profile<br/>poll until rendered"]
+    F --> G{"Relationship state"}
+    G -->|"not found"| R3["not_found"]
+    G -->|"already following / requested"| R4["idempotent no-op<br/>no click, no quota"]
+    G -->|"unreadable"| R5["error: no_follow_button<br/>browser left open + diagnostics"]
+    G -->|"can follow"| H["Click Follow exactly once"]
+    H --> I{"Button changed?"}
+    I -->|"Following"| J["followed"]
+    I -->|"Requested"| K["requested"]
+    I -->|"no change"| L["error: verification_failed<br/>never retried"]
+    J --> M["Append audit JSONL"]
+    K --> M
+    L --> M
+    R2 --> M
+    R3 --> M
+    R4 --> M
+    R5 --> M
+```
+
 Possible results:
 
 | Result | Meaning |
@@ -108,6 +135,47 @@ Possible results:
 | `login_required` | No session; run `npm run login` |
 | `error` (`no_follow_button`) | Page couldn't be read — **browser stays open** and the error includes DOM diagnostics (element counts, labels, follow-related text). Close the window before retrying |
 | `error` (`verification_failed`) | Follow was clicked but the button didn't change — do not retry blindly |
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["MCP client"]
+        OC["OpenCode / Claude Desktop"]
+    end
+    subgraph Server["ig-follow-mcp - Node.js (stdio)"]
+        SV["server.ts<br/>follow_user"]
+        RL["ratelimit.ts<br/>5 follows / hour"]
+        FU["follow.ts<br/>state machine (pure)"]
+        SE["session.ts<br/>persistent context"]
+        AU["audit.ts<br/>JSONL append"]
+        CFG["config.ts<br/>validated env config"]
+    end
+    subgraph Disk["On disk"]
+        PROF[".secrets/profile<br/>browser session = the credential"]
+        LOG["logs/follows.jsonl<br/>append-only audit"]
+    end
+    CH["Playwright + Chrome"]
+    IG["instagram.com"]
+
+    OC -->|"MCP over stdio"| SV
+    SV --> RL
+    SV --> FU
+    SV --> SE
+    SV --> AU
+    CFG -.->|"env"| SV
+    SE --> CH
+    CH --> PROF
+    FU -.->|"PageLike"| CH
+    CH --> IG
+    AU --> LOG
+    RL -.->|"reads"| LOG
+```
+
+`follow.ts` is pure logic with no Playwright imports — it runs against the
+`PageLike` interface, which is why the state machine is unit-testable without a
+browser. Everything reads configuration from `config.ts`; nothing in the repo
+holds a secret except the browser profile on disk.
 
 ## Environment variables
 
