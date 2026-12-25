@@ -1,8 +1,9 @@
 #!/usr/bin/env node
+import { config } from "./config.js";
 import { ensureSession, openSession } from "./session.js";
 
 /** Interactive login: opens the headed browser and waits for you to authenticate. */
-const waitMs = Number(process.env.IG_LOGIN_WAIT_MS ?? 10 * 60 * 1000);
+const waitMs = config.manualLoginWaitMs;
 const context = await openSession();
 try {
   console.log(

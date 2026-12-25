@@ -1,5 +1,5 @@
 /** Minimal page abstraction so the follow state machine is unit-testable without a browser. */
-import { config } from "./config.js";
+import { config, LABEL_KEYS } from "./config.js";
 
 export interface LocatorLike {
   count(): Promise<number>;
@@ -55,6 +55,19 @@ export const LABELS = {
 } as const;
 
 export type LabelKey = keyof typeof LABELS;
+
+// Boot-time sync check: LABELS (here) and LABEL_KEYS (config.ts) must agree,
+// otherwise an IG_LABELS_JSON override could target a key labels() never reads.
+for (const key of Object.keys(LABELS) as LabelKey[]) {
+  if (!LABEL_KEYS.includes(key)) {
+    throw new Error(`LABELS key "${key}" is missing from LABEL_KEYS in config.ts`);
+  }
+}
+for (const key of LABEL_KEYS) {
+  if (!(key in LABELS)) {
+    throw new Error(`LABEL_KEYS lists "${key}" which does not exist in LABELS`);
+  }
+}
 
 /** Runtime overrides (IG_LABELS_JSON='{"following":["..."]}') so a wrong label can be fixed without a rebuild. */
 function labels(key: LabelKey): readonly string[] {

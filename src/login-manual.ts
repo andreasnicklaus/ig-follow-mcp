@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
+import { findChromePath } from "./chrome.js";
 import { config } from "./config.js";
 
 /**
@@ -9,14 +9,7 @@ import { config } from "./config.js";
  * Because no Playwright/CDP is attached, Instagram's captcha behaves normally.
  * Log in there, close the window, then run `npm run login` to verify the session.
  */
-const candidates = [
-  process.env.CHROME_PATH,
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-  path.join(process.env.LOCALAPPDATA ?? "", "Google", "Chrome", "Application", "chrome.exe"),
-].filter((p): p is string => Boolean(p));
-
-const chrome = candidates.find((p) => fs.existsSync(p));
+const chrome = findChromePath();
 if (!chrome) {
   console.error(
     "Google Chrome not found. Set CHROME_PATH to chrome.exe and run again.",

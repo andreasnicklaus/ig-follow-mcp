@@ -105,7 +105,11 @@ server.registerTool(
           }
           return parts.join(" | ") || "no elements found";
         };
-        const result = await performFollow(page, username, { describePage });
+        const result = await performFollow(page, username, {
+          describePage,
+          readAttempts: config.readAttempts,
+          attempts: config.verifyAttempts,
+        });
         keepOpenForInspection = result.status === "error" && result.code === "no_follow_button";
 
         appendAudit(config.auditFile, {
