@@ -4,6 +4,24 @@
   "description": "Local MCP server: follow one Instagram account via browser automation, with hourly rate cap and audit log",
   "type": "module",
   "private": true,
+  "author": "Andreas Nicklaus",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "instagram",
+    "browser-automation",
+    "playwright",
+    "rate-limit",
+    "audit-log"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andreasnicklaus/ig-follow-mcp.git"
+  },
+  "homepage": "https://github.com/andreasnicklaus/ig-follow-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/andreasnicklaus/ig-follow-mcp/issues"
+  },
   "bin": {
     "ig-follow-mcp": "dist/src/server.js"
   },
