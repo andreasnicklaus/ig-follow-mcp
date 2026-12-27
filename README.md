@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="140" alt="ig-follow-mcp logo">
+</p>
+
 # ig-follow-mcp
 
 A local MCP server with two tools: **`follow_user`** (follows one Instagram

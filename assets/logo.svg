@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ig-follow-mcp">
+  <defs>
+    <linearGradient id="ig" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#515BD4"/>
+      <stop offset="0.35" stop-color="#8134AF"/>
+      <stop offset="0.7" stop-color="#DD2A7B"/>
+      <stop offset="1" stop-color="#F58529"/>
+    </linearGradient>
+  </defs>
+
+  <!-- rounded-square camera frame (homage, not the IG mark) -->
+  <rect x="64" y="64" width="384" height="384" rx="100"
+        fill="none" stroke="url(#ig)" stroke-width="28"/>
+
+  <!-- flash dot -->
+  <circle cx="370" cy="140" r="26" fill="url(#ig)"/>
+
+  <!-- robot head replaces the lens circle (mdi:robot, 24x24 grid) -->
+  <g transform="translate(170 176) scale(7.2)" fill="url(#ig)">
+    <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5A2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5a2.5 2.5 0 0 0 2.5 2.5a2.5 2.5 0 0 0 2.5-2.5a2.5 2.5 0 0 0-2.5-2.5"/>
+  </g>
+
+  <!-- follow badge: user-plus (tabler grid, stroke) -->
+  <circle cx="390" cy="390" r="56" fill="url(#ig)"/>
+  <g transform="translate(349.68 349.68) scale(3.36)"
+     fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0-8 0m8 12h6m-3-3v6M6 21v-2a4 4 0 0 1 4-4h4"/>
+  </g>
+</svg>
