@@ -4,23 +4,27 @@ Guidance for AI agents (and humans) making changes in this repository.
 
 ## What this is
 
-A local MCP server with one tool, `follow_user`, that follows one Instagram
-account via a real browser. The value of the project is its **safety model**, not
-its feature count. Read the README's safety section before changing behavior.
+A local MCP server with two tools: `follow_user` (follows one Instagram
+account via a real browser) and `check_follow_state` (read-only: reports the
+relationship, never clicks). The value of the project is its **safety model**,
+not its feature count. Read the README's safety section before changing
+behavior.
 
 ## Architecture
 
 ```text
 src/
-  server.ts       MCP stdio server: registerTool("follow_user"), rate-limit gate,
-                  session ensure, performFollow, audit writes, keep-open-on-error
+  server.ts       MCP stdio server: registerTool("follow_user", "check_follow_state"),
+                  rate-limit gate (follows always, checks only if capped), session
+                  ensure, performFollow / performCheck, audit writes, always closes
   follow.ts       Pure state machine (NO Playwright imports — uses PageLike).
                   LABELS table (EN+DE), findButton (role → exact-text fallback),
-                  readFollowState, performFollow (poll → click once → verify)
+                  readFollowState, performFollow (poll → click once → verify),
+                  performCheck (poll → report, no click path)
   session.ts      Persistent Playwright context, sessionid detection, ensureSession
                   (interactive login wait, checkpoint/closed/timeout reasons)
-  ratelimit.ts    checkRateLimit(entries, {max, windowMs}) — pure function
-  audit.ts        appendAudit / readAudit (JSONL, skips corrupt lines)
+  ratelimit.ts    checkRateLimit(entries, {max, windowMs, match?}) — pure function
+  audit.ts        appendAudit / readAudit (JSONL, skips corrupt lines; action: follow|check)
   config.ts       parseConfig(env) — pure, validated; LABEL_KEYS registry
   login.ts        npm run login        (waits IG_MANUAL_LOGIN_WAIT_MS)
   login-manual.ts npm run login:manual (plain Chrome, no automation)
@@ -28,6 +32,7 @@ src/
   chrome.ts       findChromePath()
 test/
   follow.test.ts  state machine vs scripted fake pages
+  check.test.ts   read-only check mapping + check quota vs fake pages
   ratelimit.test.ts, audit.test.ts, config.test.ts
 dist/             build output (gitignored) — MCP server runs dist/src/server.js
 ```
