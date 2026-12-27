@@ -17,10 +17,7 @@ export interface Config {
   profileDir: string;
   auditFile: string;
   maxFollowsPerHour: number;
-  /**
-   * Hourly cap on check_follow_state calls. null = unlimited (the default):
-   * checks are read-only, so they are only capped when explicitly configured.
-   */
+  /** null = unlimited (default): checks are only capped when configured. */
   maxChecksPerHour: number | null;
   /** Fixed one-hour rate-limit window. */
   windowMs: number;
@@ -39,7 +36,7 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
-/** Unset/empty = null (no limit at all); otherwise validated like a required positive int. */
+/** Unset/empty = null (no limit); otherwise validated like positiveInt. */
 function optionalPositiveInt(env: Env, name: string): number | null {
   const raw = env[name];
   if (raw === undefined || raw === "") return null;

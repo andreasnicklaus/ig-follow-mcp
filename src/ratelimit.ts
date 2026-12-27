@@ -7,11 +7,7 @@ export interface RateCheck {
   retryAt: string | null;
 }
 
-/**
- * Counts audit entries within the trailing window that match `match`.
- * Default: entries where a Follow click happened — what consumes follow quota.
- * check_follow_state passes `e => e.action === "check"` for its own cap.
- */
+/** Counts matching entries in the trailing window; default: entries with a Follow click. */
 export function checkRateLimit(
   entries: AuditEntry[],
   opts: {

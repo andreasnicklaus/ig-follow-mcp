@@ -34,10 +34,7 @@ export type FollowResult =
       code?: "no_follow_button" | "verification_failed";
     };
 
-/**
- * Result of a read-only check (check_follow_state). `following` is null only
- * when the page could not be read at all ("unknown") or does not exist.
- */
+/** Read-only check result; `following` is null for unknown and not_found. */
 export type CheckResult =
   | { state: "following"; following: true }
   | { state: "not_following"; following: false }
@@ -46,9 +43,9 @@ export type CheckResult =
   | {
       state: "unknown";
       following: null;
-      /** Why the relationship could not be read (never a click failure — checks do not click). */
+      /** Why the page could not be read. */
       reason: string;
-      /** Human-readable dump of the page's actual controls, when one was provided. */
+      /** Dump of the page's actual controls, when provided. */
       diagnostics?: string;
     };
 
@@ -136,11 +133,7 @@ export async function readFollowState(page: PageLike): Promise<FollowState> {
   return "unknown";
 }
 
-/**
- * Re-read until the SPA has rendered a definite state (or attempts run out).
- * Instagram renders the profile header/actions after the load event, so a
- * single read can race the render and see an empty page.
- */
+/** Re-read until the SPA has rendered a definite state (or attempts run out). */
 async function pollFollowState(
   page: PageLike,
   opts: { sleep: (ms: number) => Promise<void>; readAttempts: number },
@@ -237,21 +230,18 @@ export async function performFollow(
 }
 
 /**
- * Read-only counterpart of performFollow (check_follow_state): navigate to
- * the profile, poll until it has rendered, and report the relationship.
- *
- * This function has no click path whatsoever — it never touches a locator's
- * `click()`, so a check can never change state or consume follow quota.
- * `sleep` and `readAttempts` are injectable so tests run without timers.
+ * Read-only counterpart of performFollow: navigate, poll, report — this
+ * function has no click path. `sleep` and `readAttempts` are injectable so
+ * tests run without timers.
  */
 export async function performCheck(
   page: PageLike,
   username: string,
   opts: {
     sleep?: (ms: number) => Promise<void>;
-    /** How often to re-read the profile while it renders (same default as performFollow). */
+    /** Re-read attempts while the page renders. */
     readAttempts?: number;
-    /** Returns a human-readable dump of the page's actual controls; used as diagnostics when the state is unknown. */
+    /** Page dump used as diagnostics when the state is unknown. */
     describePage?: () => Promise<string>;
   } = {},
 ): Promise<CheckResult> {

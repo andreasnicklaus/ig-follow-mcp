@@ -18,10 +18,7 @@ function text(payload: unknown, isError = false) {
   };
 }
 
-/**
- * Dumps the page's real controls (element counts, labels, follow-related
- * text) so an unreadable-page error says what Instagram actually rendered.
- */
+/** Dumps a page's real controls so unreadable-page errors say what Instagram rendered. */
 async function describePage(page: Page): Promise<string> {
   const parts: string[] = [`url=${page.url()}`];
   for (const sel of ["button", '[role="button"]', "a"]) {
@@ -142,8 +139,7 @@ server.registerTool(
           result.status === "error",
         );
       } finally {
-        // The browser is always closed — no run leaves a window (or the
-        // profile dir lock) behind, including no_follow_button errors.
+        // Always closed — no run leaves a window (or the profile dir lock) behind.
         await context.close();
       }
     } catch (err) {

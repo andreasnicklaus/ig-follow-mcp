@@ -5,11 +5,7 @@ export interface AuditEntry {
   ts: string;
   username: string;
   result: string;
-  /**
-   * Which tool produced the entry: "follow" (follow_user) or "check"
-   * (check_follow_state). Optional because entries written before this field
-   * existed have no action and remain valid.
-   */
+  /** "follow" or "check"; missing on entries written before the field existed. */
   action?: "follow" | "check";
   /** true when a Follow button was actually clicked (consumes rate-limit quota) */
   clicked?: boolean;

@@ -7,9 +7,8 @@ import type { LocatorLike, PageLike } from "../src/follow.js";
 import { checkRateLimit } from "../src/ratelimit.js";
 
 /**
- * Scripted fake page for check_follow_state: `buttons` render as native ARIA
- * buttons, `textOnly` as plain text (Instagram does both). Every click is
- * recorded so tests can assert a check never presses anything.
+ * Fake page for check_follow_state: `buttons` as ARIA buttons, `textOnly` as
+ * plain text. Every click is recorded so tests can assert a check never clicks.
  */
 function fakePage(opts: {
   buttons?: string[];
