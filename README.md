@@ -1,8 +1,14 @@
+<p align="center">
+  <img src="assets/logo.svg" width="140" alt="ig-follow-mcp logo">
+</p>
+
 # ig-follow-mcp
 
-A local MCP server with exactly one tool: **`follow_user`**. It follows one Instagram
-account as the logged-in profile using a real headed browser (Playwright), with a hard
-rate cap, an append-only audit log, and a human approval prompt before every call.
+A local MCP server with two tools: **`follow_user`** (follows one Instagram
+account as the logged-in profile) and **`check_follow_state`** (read-only: reports
+whether you already follow it). Both use a real headed browser (Playwright); the
+follow tool has a hard rate cap, and every call of either tool is appended to an
+audit log. A human approval prompt precedes every call.
 
 There is no official Instagram API for following accounts — this automates the website
 instead, carefully.
@@ -11,13 +17,19 @@ instead, carefully.
 
 - **Rate cap:** 5 follows per hour (`IG_MAX_FOLLOWS_PER_HOUR`), checked from the audit
   log **before** any browser action. Over the cap → `rate_limited`, no browser opens.
+  `check_follow_state` is uncapped by default (it never mutates anything); set
+  `IG_MAX_CHECKS_PER_HOUR` to cap it the same way.
 - **Approval:** every tool call goes through your MCP client's permission prompt —
   each follow is individually approved by a human.
 - **Audit log:** every attempt is appended to `logs/follows.jsonl` (gitignored):
-  timestamp, username, result, whether a click happened.
+  timestamp, username, result, tool (`action`), whether a click happened.
 - **Idempotent:** `already_following` / `already_requested` / `not_found` never click.
 - **One click, never retried:** if the Follow button doesn't change state, the tool
   returns an error instead of clicking again.
+- **Read-only check:** `check_follow_state` has no click path at all — it can only
+  read the page, never change it.
+- **The browser always closes** after a run (both tools), including error runs; the
+  error text carries a DOM diagnostics dump instead of leaving a window open.
 - **No password, ever:** the credential is the browser session stored in
   `.secrets/profile/` (gitignored). Login is always manual, in a real browser.
 - **No stealth/anti-detection:** if Instagram shows a captcha or checkpoint, the tool
@@ -108,7 +120,7 @@ flowchart TD
     F --> G{"Relationship state"}
     G -->|"not found"| R3["not_found"]
     G -->|"already following / requested"| R4["idempotent no-op<br/>no click, no quota"]
-    G -->|"unreadable"| R5["error: no_follow_button<br/>browser left open + diagnostics"]
+    G -->|"unreadable"| R5["error: no_follow_button<br/>browser closed + diagnostics"]
     G -->|"can follow"| H["Click Follow exactly once"]
     H --> I{"Button changed?"}
     I -->|"Following"| J["followed"]
@@ -133,8 +145,24 @@ Possible results:
 | `not_found` | Profile doesn't exist (both EN and DE 404 texts recognized) |
 | `rate_limited` | Hourly cap reached; no browser opened; includes `retryAt` |
 | `login_required` | No session; run `npm run login` |
-| `error` (`no_follow_button`) | Page couldn't be read — **browser stays open** and the error includes DOM diagnostics (element counts, labels, follow-related text). Close the window before retrying |
+| `error` (`no_follow_button`) | Page couldn't be read — the browser is closed and the error includes DOM diagnostics (element counts, labels, follow-related text) |
 | `error` (`verification_failed`) | Follow was clicked but the button didn't change — do not retry blindly |
+
+### `check_follow_state`
+
+Does the same read as `follow_user` (session → navigate → poll until the SPA has
+rendered) but **never clicks anything** — the state machine has no click path for
+checks. Uncapped by default; set `IG_MAX_CHECKS_PER_HOUR` to limit it. Every call
+is audited with `action:"check"`, which never consumes follow quota.
+
+| Result | Meaning |
+|---|---|
+| `state:"following"`, `following:true` | Already following |
+| `state:"not_following"`, `following:false` | Not following — `follow_user` would click |
+| `state:"requested"`, `following:false` | Follow request pending (private account) |
+| `state:"unknown"`, `following:null` | Page unreadable — includes `reason` and DOM `diagnostics` |
+| `login_required` / `rate_limited` | Same handling as `follow_user` |
+| error (`isError: true`) | Profile doesn't exist (`not_found`), or a session/network failure |
 
 ## Architecture
 
@@ -144,8 +172,8 @@ flowchart TB
         OC["OpenCode / Claude Desktop"]
     end
     subgraph Server["ig-follow-mcp - Node.js (stdio)"]
-        SV["server.ts<br/>follow_user"]
-        RL["ratelimit.ts<br/>5 follows / hour"]
+        SV["server.ts<br/>follow_user + check_follow_state"]
+        RL["ratelimit.ts<br/>5 follows / hour<br/>(checks only if capped)"]
         FU["follow.ts<br/>state machine (pure)"]
         SE["session.ts<br/>persistent context"]
         AU["audit.ts<br/>JSONL append"]
@@ -185,6 +213,7 @@ holds a secret except the browser profile on disk.
 | `IG_PROFILE_DIR` | `<root>/.secrets/profile` | Browser profile — this *is* the credential |
 | `IG_AUDIT_FILE` | `<root>/logs/follows.jsonl` | Append-only audit log |
 | `IG_MAX_FOLLOWS_PER_HOUR` | `5` | Rate cap (positive integer) |
+| `IG_MAX_CHECKS_PER_HOUR` | *(unset = unlimited)* | Optional cap on `check_follow_state` calls per hour |
 | `IG_LOGIN_WAIT_MS` | `120000` | Login wait when invoked through the MCP tool |
 | `IG_MANUAL_LOGIN_WAIT_MS` | `600000` | Login wait for `npm run login` |
 | `IG_BROWSER_CHANNEL` | `chrome` | `chrome` = installed Google Chrome; `""` = Playwright's bundled Chromium |
@@ -221,9 +250,9 @@ Run **`npm run doctor`** first — it answers the common questions in one screen
   → Instagram is blocking that profile after earlier failed attempts. Verify the
   credentials in your everyday browser first, wait 15–30 minutes, then wipe
   `.secrets/profile` and use `npm run login:manual`.
-- **`no_follow_button` error** → the browser is deliberately left open. Read the
+- **`no_follow_button` error** → the browser was closed after the run. Read the
   `Page diagnostics:` part of the error (element counts, labels, tags) — it tells us
-  exactly what Instagram rendered. Close the window before retrying.
+  exactly what Instagram rendered. Share it when reporting the issue.
 - **Tool behaves like an old build** → local MCP servers stay resident. Kill stale
   processes (`node dist/src/server.js`) or restart your MCP client after rebuilding.
 - **`login_required` after a while** → sessions die; run `npm run login` again (it is
@@ -231,14 +260,18 @@ Run **`npm run doctor`** first — it answers the common questions in one screen
 
 ## Audit log
 
-`logs/follows.jsonl`, one JSON object per line:
+`logs/follows.jsonl`, one JSON object per line — `action` says which tool wrote it:
 
 ```json
-{"ts":"2026-12-25T09:00:00.000Z","username":"andreasnicklaus","result":"followed","clicked":true}
+{"ts":"2026-12-25T09:00:00.000Z","username":"andreasnicklaus","action":"follow","result":"followed","clicked":true}
+{"ts":"2026-12-25T09:05:00.000Z","username":"someuser","action":"check","result":"following","clicked":false}
 ```
 
-The rate limit counts entries with `"clicked":true` in the trailing hour. The file is
-gitignored; treat it as sensitive history (it records who was followed and when).
+The follow rate limit counts entries with `"clicked":true` in the trailing hour; the
+check cap (only when `IG_MAX_CHECKS_PER_HOUR` is set) counts `action:"check"` entries
+instead. Entries written before `action` existed have no field and are still valid —
+they count as follows. The file is gitignored; treat it as sensitive history (it
+records who was followed and when).
 
 ## Development
 

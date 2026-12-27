@@ -4,23 +4,27 @@ Guidance for AI agents (and humans) making changes in this repository.
 
 ## What this is
 
-A local MCP server with one tool, `follow_user`, that follows one Instagram
-account via a real browser. The value of the project is its **safety model**, not
-its feature count. Read the README's safety section before changing behavior.
+A local MCP server with two tools: `follow_user` (follows one Instagram
+account via a real browser) and `check_follow_state` (read-only: reports the
+relationship, never clicks). The value of the project is its **safety model**,
+not its feature count. Read the README's safety section before changing
+behavior.
 
 ## Architecture
 
 ```text
 src/
-  server.ts       MCP stdio server: registerTool("follow_user"), rate-limit gate,
-                  session ensure, performFollow, audit writes, keep-open-on-error
+  server.ts       MCP stdio server: registerTool("follow_user", "check_follow_state"),
+                  rate-limit gate (follows always, checks only if capped), session
+                  ensure, performFollow / performCheck, audit writes, always closes
   follow.ts       Pure state machine (NO Playwright imports — uses PageLike).
                   LABELS table (EN+DE), findButton (role → exact-text fallback),
-                  readFollowState, performFollow (poll → click once → verify)
+                  readFollowState, performFollow (poll → click once → verify),
+                  performCheck (poll → report, no click path)
   session.ts      Persistent Playwright context, sessionid detection, ensureSession
                   (interactive login wait, checkpoint/closed/timeout reasons)
-  ratelimit.ts    checkRateLimit(entries, {max, windowMs}) — pure function
-  audit.ts        appendAudit / readAudit (JSONL, skips corrupt lines)
+  ratelimit.ts    checkRateLimit(entries, {max, windowMs, match?}) — pure function
+  audit.ts        appendAudit / readAudit (JSONL, skips corrupt lines; action: follow|check)
   config.ts       parseConfig(env) — pure, validated; LABEL_KEYS registry
   login.ts        npm run login        (waits IG_MANUAL_LOGIN_WAIT_MS)
   login-manual.ts npm run login:manual (plain Chrome, no automation)
@@ -28,6 +32,7 @@ src/
   chrome.ts       findChromePath()
 test/
   follow.test.ts  state machine vs scripted fake pages
+  check.test.ts   read-only check mapping + check quota vs fake pages
   ratelimit.test.ts, audit.test.ts, config.test.ts
 dist/             build output (gitignored) — MCP server runs dist/src/server.js
 ```
@@ -47,8 +52,9 @@ runtime cycle).
    appended to the JSONL log; `"clicked":true` is what consumes quota.
 5. **No password, ever** — the browser profile at `.secrets/profile` is the
    only credential. No credential files, no cookie decryption, no stealth.
-6. **`no_follow_button` errors leave the browser open** and append DOM
-   diagnostics — this is the primary debugging channel for UI changes.
+6. **Every run closes the browser** — including `no_follow_button` errors,
+   which carry DOM diagnostics in the error message; that dump is the
+   primary debugging channel for UI changes.
 7. Reject contributions that add stealth, bulk mode, unfollow, or password
    handling (see CONTRIBUTING.md "Scope guardrails").
 
@@ -83,8 +89,8 @@ runtime cycle).
   `node .../dist/src/server.js` processes (find via
   `Get-CimInstance Win32_Process -Filter "Name='node.exe'"`) or restart the
   MCP client. Symptom: error messages you just edited still appear.
-- If a `no_follow_button` run left a browser window open, the profile dir is
-  locked until it is closed.
+- A crashed run (kill -9, not a normal error) can still leave the profile dir
+  locked — close any leftover browser window before retrying.
 - `git` warns "LF will be replaced by CRLF" — harmless, repo default.
 - Tests must not require a real browser: extend the fake-page pattern in
   `test/follow.test.ts` instead.
@@ -94,7 +100,8 @@ runtime cycle).
 1. `npm run doctor` — session? quota? config?
 2. Re-run `follow_user` — the `no_follow_button` error includes
    `Page diagnostics:` (element counts, labels, tags of follow-related text).
-   That output tells you what Instagram rendered; the browser is left open.
+   That output tells you what Instagram rendered; the browser is closed
+   after every run.
 3. Adjust `LABELS` (both languages) or try `IG_LABELS_JSON` first.
 4. Never "fix" an unknown page by clicking more — the one-click rule stands.
 

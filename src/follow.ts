@@ -30,8 +30,23 @@ export type FollowResult =
   | {
       status: "error";
       message: string;
-      /** "no_follow_button": the page was read but no usable Follow button exists — browser is left open for inspection. */
+      /** "no_follow_button": the page was read but no usable Follow button exists — the browser is closed, the message carries DOM diagnostics. */
       code?: "no_follow_button" | "verification_failed";
+    };
+
+/** Read-only check result; `following` is null for unknown and not_found. */
+export type CheckResult =
+  | { state: "following"; following: true }
+  | { state: "not_following"; following: false }
+  | { state: "requested"; following: false }
+  | { state: "not_found"; following: null }
+  | {
+      state: "unknown";
+      following: null;
+      /** Why the page could not be read. */
+      reason: string;
+      /** Dump of the page's actual controls, when provided. */
+      diagnostics?: string;
     };
 
 const PROFILE_URL = (username: string) =>
@@ -118,6 +133,19 @@ export async function readFollowState(page: PageLike): Promise<FollowState> {
   return "unknown";
 }
 
+/** Re-read until the SPA has rendered a definite state (or attempts run out). */
+async function pollFollowState(
+  page: PageLike,
+  opts: { sleep: (ms: number) => Promise<void>; readAttempts: number },
+): Promise<FollowState> {
+  let state: FollowState = "unknown";
+  for (let i = 0; i < opts.readAttempts && state === "unknown"; i++) {
+    state = await readFollowState(page);
+    if (state === "unknown") await opts.sleep(400);
+  }
+  return state;
+}
+
 /**
  * Navigate to the profile, click Follow exactly once, and verify the state changed.
  * `sleep` and `attempts` are injectable so tests run without timers.
@@ -146,11 +174,7 @@ export async function performFollow(
   await page.goto(PROFILE_URL(username));
 
   // Poll until the SPA has rendered a definite state (or we run out of tries).
-  let before: FollowState = "unknown";
-  for (let i = 0; i < readAttempts && before === "unknown"; i++) {
-    before = await readFollowState(page);
-    if (before === "unknown") await sleep(400);
-  }
+  const before = await pollFollowState(page, { sleep, readAttempts });
 
   if (before === "not_found") return { status: "not_found" };
   if (before === "already_following") return { status: "already_following" };
@@ -169,7 +193,7 @@ export async function performFollow(
       code: "no_follow_button",
       message:
         `Could not find a Follow button on @${username} (state: ${before}). The page layout may have changed, or Instagram is showing an interstitial. ` +
-        "The browser window has been left open for inspection — look at it, tell me what it shows, then close it before retrying." +
+        "The browser was closed without following; the dump below shows what Instagram actually rendered — share it when reporting the issue." +
         diagnostics,
     };
   }
@@ -202,5 +226,52 @@ export async function performFollow(
     message:
       `Clicked Follow on @${username} but the button did not change to Following/Requested. ` +
       "Do not retry automatically; check the account state in the browser window first.",
+  };
+}
+
+/**
+ * Read-only counterpart of performFollow: navigate, poll, report — this
+ * function has no click path. `sleep` and `readAttempts` are injectable so
+ * tests run without timers.
+ */
+export async function performCheck(
+  page: PageLike,
+  username: string,
+  opts: {
+    sleep?: (ms: number) => Promise<void>;
+    /** Re-read attempts while the page renders. */
+    readAttempts?: number;
+    /** Page dump used as diagnostics when the state is unknown. */
+    describePage?: () => Promise<string>;
+  } = {},
+): Promise<CheckResult> {
+  const sleep =
+    opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const readAttempts = opts.readAttempts ?? 25;
+
+  await page.goto(PROFILE_URL(username));
+  const state = await pollFollowState(page, { sleep, readAttempts });
+
+  if (state === "already_following") return { state: "following", following: true };
+  if (state === "can_follow") return { state: "not_following", following: false };
+  if (state === "already_requested") return { state: "requested", following: false };
+  if (state === "not_found") return { state: "not_found", following: null };
+
+  // state === "unknown": the page never rendered a recognizable control.
+  let diagnostics: string | undefined;
+  if (opts.describePage) {
+    try {
+      diagnostics = await opts.describePage();
+    } catch (err) {
+      diagnostics = `Page diagnostics failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  return {
+    state: "unknown",
+    following: null,
+    reason:
+      `Could not read the follow state of @${username}: the page never rendered a recognizable follow control. ` +
+      "Instagram's layout may have changed, or an interstitial (checkpoint/captcha) is being shown.",
+    ...(diagnostics !== undefined ? { diagnostics } : {}),
   };
 }

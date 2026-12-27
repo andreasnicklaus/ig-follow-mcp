@@ -49,3 +49,24 @@ test("exactly max-1 still allowed", () => {
   assert.equal(r.allowed, true);
   assert.equal(r.remaining, 1);
 });
+
+test("custom match replaces the default clicked-true filter", () => {
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  const entries: AuditEntry[] = [
+    // Two check entries in window — counted by the custom match…
+    { ts: new Date(now - 10 * 60 * 1000).toISOString(), username: "a", action: "check", result: "following", clicked: false },
+    { ts: new Date(now - 20 * 60 * 1000).toISOString(), username: "b", action: "check", result: "not_following", clicked: false },
+    // …while a real follow click is ignored, because the match says so.
+    { ts: new Date(now - 5 * 60 * 1000).toISOString(), username: "c", action: "follow", result: "followed", clicked: true },
+  ];
+  const r = checkRateLimit(entries, {
+    max: 2,
+    windowMs: HOUR,
+    now,
+    match: (e) => e.action === "check",
+  });
+  assert.equal(r.allowed, false);
+  assert.equal(r.used, 2);
+  assert.equal(r.remaining, 0);
+  assert.equal(r.retryAt, new Date(Date.parse(entries[1].ts) + HOUR).toISOString());
+});

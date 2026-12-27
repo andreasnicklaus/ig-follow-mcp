@@ -5,6 +5,8 @@ export interface AuditEntry {
   ts: string;
   username: string;
   result: string;
+  /** "follow" or "check"; missing on entries written before the field existed. */
+  action?: "follow" | "check";
   /** true when a Follow button was actually clicked (consumes rate-limit quota) */
   clicked?: boolean;
   detail?: string;

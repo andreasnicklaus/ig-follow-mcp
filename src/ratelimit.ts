@@ -7,19 +7,25 @@ export interface RateCheck {
   retryAt: string | null;
 }
 
-/** Counts audit entries where a Follow click happened within the trailing window. */
+/** Counts matching entries in the trailing window; default: entries with a Follow click. */
 export function checkRateLimit(
   entries: AuditEntry[],
-  opts: { max: number; windowMs: number; now?: number },
+  opts: {
+    max: number;
+    windowMs: number;
+    now?: number;
+    match?: (entry: AuditEntry) => boolean;
+  },
 ): RateCheck {
   const now = opts.now ?? Date.now();
   const windowStart = now - opts.windowMs;
-  const clicked = entries.filter(
-    (e) => e.clicked === true && Date.parse(e.ts) >= windowStart,
+  const match = opts.match ?? ((e: AuditEntry) => e.clicked === true);
+  const counted = entries.filter(
+    (e) => match(e) && Date.parse(e.ts) >= windowStart,
   );
-  const used = clicked.length;
+  const used = counted.length;
   if (used >= opts.max) {
-    const oldest = clicked.reduce(
+    const oldest = counted.reduce(
       (min, e) => Math.min(min, Date.parse(e.ts)),
       Infinity,
     );
