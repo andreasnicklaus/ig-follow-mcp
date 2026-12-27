@@ -30,7 +30,7 @@ export type FollowResult =
   | {
       status: "error";
       message: string;
-      /** "no_follow_button": the page was read but no usable Follow button exists — browser is left open for inspection. */
+      /** "no_follow_button": the page was read but no usable Follow button exists — the browser is closed, the message carries DOM diagnostics. */
       code?: "no_follow_button" | "verification_failed";
     };
 
@@ -200,7 +200,7 @@ export async function performFollow(
       code: "no_follow_button",
       message:
         `Could not find a Follow button on @${username} (state: ${before}). The page layout may have changed, or Instagram is showing an interstitial. ` +
-        "The browser window has been left open for inspection — look at it, tell me what it shows, then close it before retrying." +
+        "The browser was closed without following; the dump below shows what Instagram actually rendered — share it when reporting the issue." +
         diagnostics,
     };
   }

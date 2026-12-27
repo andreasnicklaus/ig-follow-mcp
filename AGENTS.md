@@ -47,8 +47,9 @@ runtime cycle).
    appended to the JSONL log; `"clicked":true` is what consumes quota.
 5. **No password, ever** — the browser profile at `.secrets/profile` is the
    only credential. No credential files, no cookie decryption, no stealth.
-6. **`no_follow_button` errors leave the browser open** and append DOM
-   diagnostics — this is the primary debugging channel for UI changes.
+6. **Every run closes the browser** — including `no_follow_button` errors,
+   which carry DOM diagnostics in the error message; that dump is the
+   primary debugging channel for UI changes.
 7. Reject contributions that add stealth, bulk mode, unfollow, or password
    handling (see CONTRIBUTING.md "Scope guardrails").
 
@@ -83,8 +84,8 @@ runtime cycle).
   `node .../dist/src/server.js` processes (find via
   `Get-CimInstance Win32_Process -Filter "Name='node.exe'"`) or restart the
   MCP client. Symptom: error messages you just edited still appear.
-- If a `no_follow_button` run left a browser window open, the profile dir is
-  locked until it is closed.
+- A crashed run (kill -9, not a normal error) can still leave the profile dir
+  locked — close any leftover browser window before retrying.
 - `git` warns "LF will be replaced by CRLF" — harmless, repo default.
 - Tests must not require a real browser: extend the fake-page pattern in
   `test/follow.test.ts` instead.
@@ -94,7 +95,8 @@ runtime cycle).
 1. `npm run doctor` — session? quota? config?
 2. Re-run `follow_user` — the `no_follow_button` error includes
    `Page diagnostics:` (element counts, labels, tags of follow-related text).
-   That output tells you what Instagram rendered; the browser is left open.
+   That output tells you what Instagram rendered; the browser is closed
+   after every run.
 3. Adjust `LABELS` (both languages) or try `IG_LABELS_JSON` first.
 4. Never "fix" an unknown page by clicking more — the one-click rule stands.
 

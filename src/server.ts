@@ -107,9 +107,6 @@ server.registerTool(
       }
 
       const context = await openSession();
-      // When the page can't be understood (no Follow button), leave the browser
-      // open so the user can inspect what Instagram actually shows.
-      let keepOpenForInspection = false;
       try {
         const session = await ensureSession(context, { bailOnCheckpoint: true });
         if (!session.ok) {
@@ -130,7 +127,6 @@ server.registerTool(
           readAttempts: config.readAttempts,
           attempts: config.verifyAttempts,
         });
-        keepOpenForInspection = result.status === "error" && result.code === "no_follow_button";
 
         appendAudit(config.auditFile, {
           ts: new Date().toISOString(),
@@ -146,7 +142,9 @@ server.registerTool(
           result.status === "error",
         );
       } finally {
-        if (!keepOpenForInspection) await context.close();
+        // The browser is always closed — no run leaves a window (or the
+        // profile dir lock) behind, including no_follow_button errors.
+        await context.close();
       }
     } catch (err) {
       // Unexpected failure (browser crash, disk error): report, never swallow.
